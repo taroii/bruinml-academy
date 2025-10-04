@@ -303,3 +303,121 @@ class BanditIntroSlower(Scene):
             total_text.animate.move_to(ORIGIN)
         )
         self.wait(2)
+
+class TestSection(Scene):
+    def construct(self):
+        #regret decomposition
+        # Set arm means (arbitrary)
+        ARM_MEANS = [0.5, 0.8, 0.3]  # Means for a1, a2, a3
+        ARM_COLORS = [BLUE, GREEN, RED]
+
+        # Sequence of pulls (indices)
+        PULL_SEQUENCE = [0, 1, 2, 1, 0, 1]  # a1, a2, a3, a2, a1, a2
+
+        # Rewards - you can fix them for deterministic output
+        np.random.seed(42)
+        REWARDS = [np.random.normal(ARM_MEANS[arm], 0.1) for arm in PULL_SEQUENCE]
+
+        # Find the best mean
+        MU_STAR = max(ARM_MEANS)
+
+        # Compute delta_a for each arm in pull sequence
+        DELTAS = [MU_STAR - ARM_MEANS[arm] for arm in PULL_SEQUENCE]
+
+        # --- MAIN FIX: wrap all math in $...$ for Tex! ---
+        headers = [
+            r"\text{Round } $t$",
+            r"$\mu_a$",
+            r"\text{Reward}",
+            r"$\Delta_a$"
+        ]
+        # -----------------------------------------------
+
+        # Data for the table
+        rounds = list(range(1, len(PULL_SEQUENCE)+1))
+        means = [f"{ARM_MEANS[arm]:.2f}" for arm in PULL_SEQUENCE]
+        rewards = [f"{reward:.2f}" for reward in REWARDS]
+        deltas = [f"{delta:.2f}" for delta in DELTAS]
+        deltas_init = [""]*len(PULL_SEQUENCE)
+        table_data = [
+            [str(t), mu, r, d]
+            for t, mu, r, d in zip(rounds, means, rewards, deltas_init)
+        ]
+        table = Table(
+            table_data,
+            col_labels=[Tex(h) for h in headers],  # <--- FIXED LINE
+            include_outer_lines=True,
+            top_left_entry=None,
+        ).scale(0.9).to_edge(UP)
+
+        self.add(table)
+
+        # Highlight the third column (Reward)
+        reward_highlight = SurroundingRectangle(table.get_columns()[2], color=YELLOW, buff=0.1)
+        self.play(Create(reward_highlight))
+        self.wait(2)
+        self.play(FadeOut(reward_highlight))
+
+        # Highlight the second column (Mean), and keep it highlighted
+        mean_highlight = SurroundingRectangle(table.get_columns()[1], color=ORANGE, buff=0.1)
+        self.play(Create(mean_highlight))
+        self.wait(1)
+
+        # Add the 4th column ($\Delta_a$) values, color by arm
+        delta_col = table.get_columns()[3]
+        for i, cell in enumerate(delta_col):
+            if i < len(PULL_SEQUENCE):
+                arm = PULL_SEQUENCE[i]
+                delta_tex = MathTex(f"{DELTAS[i]:.2f}").set_color(ARM_COLORS[arm])
+                self.play(Transform(cell, delta_tex), run_time=0.4)
+        self.wait(1.5)
+
+        self.play(FadeOut(mean_highlight))
+
+        regret_text = MathTex(
+            r"\text{Per-round regret} = \Delta_a = \mu^* - \mu_a"
+        ).next_to(table, DOWN, buff=1).scale(0.9)
+        self.play(Write(regret_text))
+        self.wait(1.5)
+
+        group_labels = ["a_1", "a_2", "a_3"]
+        groups = [[] for _ in range(3)]
+        for i, arm in enumerate(PULL_SEQUENCE):
+            groups[arm].append(i)
+
+        group_rects = []
+        sum_terms = []
+        for arm, indices in enumerate(groups):
+            if indices:
+                first, last = indices[0], indices[-1]
+                cell_group = VGroup(*[table.get_columns()[3][i] for i in indices])
+                rect = SurroundingRectangle(cell_group, color=ARM_COLORS[arm], buff=0.1)
+                group_rects.append(rect)
+                self.play(Create(rect), run_time=0.5)
+
+                arm_label = MathTex(group_labels[arm]).set_color(ARM_COLORS[arm]).scale(0.8)
+                group_sum = MathTex(
+                    r"\sum",
+                    MathTex(group_labels[arm]).set_color(ARM_COLORS[arm]),
+                    r":\quad" + "+".join([f"{DELTAS[i]:.2f}" for i in indices]) +
+                    f" = {sum([DELTAS[i] for i in indices]):.2f}"
+                ).set_color(ARM_COLORS[arm]).scale(0.75)
+                group_sum.next_to(rect, RIGHT, buff=0.15)
+                sum_terms.append(group_sum)
+                self.play(Write(group_sum), run_time=0.5)
+        self.wait(2)
+
+        total_regret = sum(DELTAS)
+        total_text = MathTex(
+            r"\text{Total regret} = ",
+            "+".join([f"{d:.2f}" for d in DELTAS]),
+            f"= {total_regret:.2f}"
+        ).set_color(PURPLE).next_to(regret_text, DOWN, buff=0.8).scale(1.0)
+        self.play(Write(total_text))
+        self.wait(3)
+
+        self.play(
+            *[FadeOut(mob) for mob in self.mobjects if mob is not total_text],
+            total_text.animate.move_to(ORIGIN)
+        )
+        self.wait(2)
